@@ -213,7 +213,7 @@ for (const [name, alteration, dimensions] of [
         {
           png: await plain("IMPFMATRIX-001"),
           x: width - 170,
-          y: height - 115,
+          y: "angle" in alteration ? height / 2 : height - 115,
           ...alteration,
         },
       ],
@@ -221,13 +221,7 @@ for (const [name, alteration, dimensions] of [
       height,
     );
     await upload(page, photo);
-    try {
-      await checked(page);
-    } catch (error) {
-      if ("angle" in alteration)
-        console.log("ROTATED_FIXTURE=" + photo.toString("base64"));
-      throw error;
-    }
+    await checked(page);
     await page.getByText("Code-Rohdaten").click();
     await expect(page.locator("#bytes")).toContainText("IMPFMATRIX-001");
     await expect(page.locator("#bytes")).toContainText("]d1");
