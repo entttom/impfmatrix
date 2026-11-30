@@ -493,6 +493,28 @@ select {
   color: var(--muted);
   font-weight: 450;
 }
+.printer-example {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 0.9rem;
+}
+.printer-example .icon,
+.printer-example a {
+  color: var(--primary);
+}
+.printer-example h2 {
+  margin-bottom: 4px;
+  font-size: 0.95rem;
+}
+.printer-example a {
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
 .footer {
   margin-top: 24px;
   display: flex;

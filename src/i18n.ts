@@ -60,6 +60,9 @@ const de = {
   light: "Hell",
   dark: "Dunkel",
   printer: "Etikettendruck",
+  printerExample: "Thermodruck als Beispiel",
+  printerExampleHelp:
+    "Speichere das PNG und importiere es zum Drucken in Labelnize.",
   width: "Papierbreite (mm)",
   dpi: "Auflösung",
   side: "Rand je Seite (mm)",
@@ -152,6 +155,8 @@ const en: typeof de = {
   light: "Light",
   dark: "Dark",
   printer: "Label printing",
+  printerExample: "Thermal printer example",
+  printerExampleHelp: "Save the PNG and import it into Labelnize to print.",
   width: "Paper width (mm)",
   dpi: "Resolution",
   side: "Margin per side (mm)",
