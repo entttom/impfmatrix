@@ -105,7 +105,42 @@ function regions(width: number, height: number): Region[] {
   );
 }
 
-function enhance(image: ImageData, mode: "contrast" | "global" | "sharp") {
+function localThreshold(luminance: Uint8Array, width: number, height: number) {
+  const stride = width + 1;
+  const integral = new Uint32Array(stride * (height + 1));
+  for (let y = 1; y <= height; y++) {
+    let row = 0;
+    for (let x = 1; x <= width; x++) {
+      row += luminance[(y - 1) * width + x - 1];
+      integral[y * stride + x] = integral[(y - 1) * stride + x] + row;
+    }
+  }
+
+  const binary = new Uint8Array(luminance.length);
+  const radius = 14;
+  for (let y = 0; y < height; y++) {
+    const top = Math.max(0, y - radius);
+    const bottom = Math.min(height, y + radius + 1);
+    for (let x = 0; x < width; x++) {
+      const left = Math.max(0, x - radius);
+      const right = Math.min(width, x + radius + 1);
+      const sum =
+        integral[bottom * stride + right] -
+        integral[top * stride + right] -
+        integral[bottom * stride + left] +
+        integral[top * stride + left];
+      const average = sum / ((right - left) * (bottom - top));
+      const index = y * width + x;
+      binary[index] = luminance[index] < average - 5 ? 0 : 255;
+    }
+  }
+  return binary;
+}
+
+function enhance(
+  image: ImageData,
+  mode: "contrast" | "global" | "adaptive" | "sharp",
+) {
   const { data, width, height } = image;
   const luminance = new Uint8Array(width * height);
   const histogram = new Uint32Array(256);
@@ -148,9 +183,13 @@ function enhance(image: ImageData, mode: "contrast" | "global" | "sharp") {
     }
   }
 
+  const locallyBinarized =
+    mode === "adaptive" ? localThreshold(luminance, width, height) : undefined;
   for (let i = 0; i < luminance.length; i++) {
     let light = luminance[i];
-    if (mode === "global") {
+    if (locallyBinarized) {
+      light = locallyBinarized[i];
+    } else if (mode === "global") {
       light = light <= threshold ? 0 : 255;
     } else if (
       mode === "sharp" &&
@@ -218,26 +257,35 @@ export async function scan(
 
     const full = { x: 0, y: 0, width, height };
     const ctx = surface(1, 1);
-    function raster(region: Region, factor: number) {
-      const w = Math.max(1, Math.round(region.width * factor));
-      const h = Math.max(1, Math.round(region.height * factor));
+    function raster(region: Region, factor: number, rotation = 0) {
+      const width = region.width * factor;
+      const height = region.height * factor;
+      const cosine = Math.abs(Math.cos(rotation));
+      const sine = Math.abs(Math.sin(rotation));
+      const w = Math.max(1, Math.ceil(width * cosine + height * sine));
+      const h = Math.max(1, Math.ceil(width * sine + height * cosine));
       if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
         ctx.canvas.width = w;
         ctx.canvas.height = h;
       }
-      ctx.imageSmoothingEnabled = factor < 1;
+      ctx.resetTransform();
+      ctx.imageSmoothingEnabled = factor < 1 || rotation !== 0;
       ctx.fillStyle = "#fff";
       ctx.fillRect(0, 0, w, h);
+      if (rotation) {
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate(rotation);
+      }
       ctx.drawImage(
         source,
         region.x,
         region.y,
         region.width,
         region.height,
-        0,
-        0,
-        w,
-        h,
+        rotation ? -width / 2 : 0,
+        rotation ? -height / 2 : 0,
+        width,
+        height,
       );
       return ctx.getImageData(0, 0, w, h);
     }
@@ -255,9 +303,17 @@ export async function scan(
       await decode(enhance(raster(full, scale), "contrast"), "GlobalHistogram");
       for (const [index, tile] of tiles.entries()) {
         await decode(enhance(raster(tile, 1), "contrast"));
+        await decode(enhance(raster(tile, 1), "adaptive"), "FixedThreshold");
         await decode(enhance(raster(tile, 1), "global"), "FixedThreshold");
         await decode(enhance(raster(tile, 1.75), "sharp"));
-        progress(0.64 + (0.34 * (index + 1)) / tiles.length);
+        progress(0.64 + (0.23 * (index + 1)) / tiles.length);
+      }
+    }
+
+    if (hits.size === 0) {
+      for (const [index, tile] of tiles.entries()) {
+        await decode(raster(tile, 1, -Math.PI / 4));
+        progress(0.89 + (0.1 * (index + 1)) / tiles.length);
       }
     }
     ctx.canvas.width = ctx.canvas.height = 1;
