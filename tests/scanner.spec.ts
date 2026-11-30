@@ -118,6 +118,21 @@ async function upload(page: Page, buffer: Buffer) {
 }
 
 async function checked(page: Page) {
+  await expect(
+    page
+      .locator(
+        "#result:not([hidden]), #chooser:not([hidden]), #feedback:not([hidden])",
+      )
+      .first(),
+  ).toBeVisible();
+  if (await page.locator("#result").isHidden()) {
+    const feedback = await page.locator("#feedback").textContent();
+    const candidates = await page.locator("#candidates").textContent();
+    throw new Error(
+      "Scan produced no single result. " + (feedback || candidates || ""),
+    );
+  }
+
   await expect(page.locator("#validation")).toHaveAttribute(
     "data-state",
     "valid",

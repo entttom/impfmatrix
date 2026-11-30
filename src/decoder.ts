@@ -105,6 +105,58 @@ function regions(width: number, height: number): Region[] {
   );
 }
 
+function cropForeground(
+  image: ImageData,
+  threshold: number,
+): ImageData | undefined {
+  const { width, height, data } = image;
+  let left = width;
+  let right = -1;
+  let top = height;
+  let bottom = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const offset = (y * width + x) * 4;
+      const light =
+        (77 * data[offset] + 150 * data[offset + 1] + 29 * data[offset + 2]) >>
+        8;
+      if (light >= threshold) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+
+  const cropWidth = right - left + 1;
+  const cropHeight = bottom - top + 1;
+  if (
+    cropWidth < 8 ||
+    cropHeight < 8 ||
+    cropWidth * cropHeight >= width * height * 0.88
+  )
+    return;
+  const pad = 24;
+  const cropped = surface(cropWidth + pad * 2, cropHeight + pad * 2);
+  cropped.fillStyle = "#fff";
+  cropped.fillRect(0, 0, cropped.canvas.width, cropped.canvas.height);
+  cropped.putImageData(
+    image,
+    pad - left,
+    pad - top,
+    left,
+    top,
+    cropWidth,
+    cropHeight,
+  );
+  return cropped.getImageData(
+    0,
+    0,
+    cropped.canvas.width,
+    cropped.canvas.height,
+  );
+}
+
 function localThreshold(luminance: Uint8Array, width: number, height: number) {
   const stride = width + 1;
   const integral = new Uint32Array(stride * (height + 1));
@@ -243,8 +295,14 @@ export async function scan(
       pixels: ImageData,
       binarizer:
         "LocalAverage" | "GlobalHistogram" | "FixedThreshold" = "LocalAverage",
+      isPure = false,
     ) {
-      const matches = await readBarcodes(pixels, { ...options, binarizer });
+      const matches = await readBarcodes(pixels, {
+        ...options,
+        binarizer,
+        isPure,
+        maxNumberOfSymbols: isPure ? 1 : options.maxNumberOfSymbols,
+      });
       for (const result of matches) {
         if (!result.isValid) continue;
         const current = barcode(result);
@@ -302,6 +360,13 @@ export async function scan(
     if (hits.size === 0) {
       await decode(enhance(raster(full, scale), "contrast"), "GlobalHistogram");
       for (const [index, tile] of tiles.entries()) {
+        const fixed = raster(tile, 1);
+        await decode(fixed, "FixedThreshold");
+        const focused = cropForeground(fixed, 128);
+        if (focused) {
+          await decode(focused, "FixedThreshold");
+          await decode(focused, "FixedThreshold", true);
+        }
         await decode(enhance(raster(tile, 1), "contrast"));
         await decode(enhance(raster(tile, 1), "adaptive"), "FixedThreshold");
         await decode(enhance(raster(tile, 1), "global"), "FixedThreshold");
@@ -312,7 +377,10 @@ export async function scan(
 
     if (hits.size === 0) {
       for (const [index, tile] of tiles.entries()) {
-        await decode(raster(tile, 1, -Math.PI / 4));
+        const rotated = raster(tile, 1, -Math.PI / 4);
+        const focused = cropForeground(rotated, 160);
+        await decode(focused ?? rotated, "FixedThreshold");
+        if (focused) await decode(focused, "FixedThreshold", true);
         progress(0.89 + (0.1 * (index + 1)) / tiles.length);
       }
     }
