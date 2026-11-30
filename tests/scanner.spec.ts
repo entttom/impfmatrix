@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
-import bwipjs from "bwip-js";
+import bwipjs from "@bwip-js/node";
 
 const gtin = "00012345600012";
 const fixtureSettings = {

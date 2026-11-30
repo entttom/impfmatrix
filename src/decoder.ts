@@ -32,7 +32,7 @@ export function initDecoder() {
   const wasm = new URL("decoder/zxing_reader.wasm", base).href;
   prepareZXingModule({
     overrides: {
-      locateFile: (name) =>
+      locateFile: (name: string) =>
         name.endsWith(".wasm") ? wasm : new URL(name, base).href,
     },
   });
