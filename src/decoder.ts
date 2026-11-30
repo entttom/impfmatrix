@@ -327,7 +327,7 @@ export async function scan(
         ctx.canvas.height = h;
       }
       ctx.resetTransform();
-      ctx.imageSmoothingEnabled = factor < 1 || rotation !== 0;
+      ctx.imageSmoothingEnabled = factor < 1;
       ctx.fillStyle = "#fff";
       ctx.fillRect(0, 0, w, h);
       if (rotation) {
@@ -377,10 +377,19 @@ export async function scan(
 
     if (hits.size === 0) {
       for (const [index, tile] of tiles.entries()) {
-        const rotated = raster(tile, 1, -Math.PI / 4);
-        const focused = cropForeground(rotated, 160);
-        await decode(focused ?? rotated, "FixedThreshold");
-        if (focused) await decode(focused, "FixedThreshold", true);
+        for (const angle of [
+          -Math.PI / 4,
+          Math.PI / 4,
+          -Math.PI / 8,
+          Math.PI / 8,
+        ]) {
+          const rotated = raster(tile, 1.4, angle);
+          const focused = cropForeground(rotated, 128);
+          await decode(focused ?? rotated, "FixedThreshold");
+          if (focused && !hits.size)
+            await decode(focused, "FixedThreshold", true);
+          if (hits.size) break;
+        }
         progress(0.89 + (0.1 * (index + 1)) / tiles.length);
       }
     }
